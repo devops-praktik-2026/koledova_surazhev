@@ -18,6 +18,19 @@ dist/
 # Образец без секретов лежит в .env.example
 .env
 
+# Личные значения стенда: путь к ключу, учебные пароли. Образец —
+# в terraform.tfvars.example
+infra/terraform/terraform.tfvars
+*.auto.tfvars
+
+# Список серверов для сценария настройки. Создается из состояния
+# стенда: infra/terraform/Write-Inventory.ps1 (карточка 3.2)
+infra/ansible/inventory.ini
+
+# Резервные копии состояния и собранные пакеты — только вне Git
+*.tfstate.backup
+*.tfstate.*.backup
+
 # Состояние инфраструктуры. Там адреса, идентификаторы и иногда пароли.
 # На занятии 5 разберём, почему этот файл нельзя хранить рядом с кодом.
 *.tfstate
