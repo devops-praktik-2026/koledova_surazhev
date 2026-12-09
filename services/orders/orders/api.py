@@ -42,9 +42,10 @@ def get_order(order_id: int, db: Session = Depends(get_session)):
 
 
 # --- Карточка 1.4: Список заказов клиента ---
-@router.get("/orders/client/{client_id}", response_model=list[OrderResponse])
+# По заданию список берется параметрами запроса: GET /orders?client_id=...&limit=...
+@router.get("/orders", response_model=list[OrderResponse])
 def get_client_orders(
-    client_id: int,
+    client_id: int = Query(...),
     limit: int = Query(default=100, ge=1),
     db: Session = Depends(get_session),
 ) -> Sequence[Order]:
