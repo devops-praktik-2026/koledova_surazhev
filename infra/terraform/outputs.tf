@@ -22,15 +22,26 @@ output "servers" {
   ]
 }
 
-# ЗАДАНИЕ: добавьте вывод, из которого получается готовый
-# список серверов для сценария настройки. Проверить можно так:
+# Карточка 3.2: из этого вывода получается готовый список серверов
+# для сценария настройки — адреса больше никто не вписывает руками.
 #
-#     tofu output -raw ansible_inventory > ../ansible/inventory.ini
-#     ansible-playbook -i ../ansible/inventory.ini ../ansible/site.yml
+# Сохранить в файл для Ansible (PowerShell, из каталога infra/terraform):
+#     ./Write-Inventory.ps1
+# Без Windows: tofu output -raw ansible_inventory > ../ansible/inventory.ini
+# (в PowerShell 5.1 перенаправление пишет UTF-16 — поэтому есть скрипт,
+#  он сохраняет UTF-8 без BOM, как ожидает контейнер Ansible)
 #
-# output "ansible_inventory" {
-#   value = <<-EOT
-#     [app]
-#     ...
-#   EOT
-# }
+# Проверить результат в контейнере Ansible:
+#     ansible-inventory -i ../ansible/inventory.ini --graph
+output "ansible_inventory" {
+  value = <<-EOT
+    [app]
+    %{for index, server in docker_container.server~}
+    server-${index + 1} ansible_host=host.docker.internal ansible_port=${var.ssh_base_port + index}
+    %{endfor~}
+    [app:vars]
+    ansible_user=deploy
+    ansible_python_interpreter=/usr/bin/python3
+    ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null'
+    EOT
+}
