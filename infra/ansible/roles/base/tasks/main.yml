@@ -1,20 +1,52 @@
-
-# Что здесь должно появиться:
-#   - обновление списка пакетов
-#   - системные зависимости, которые нужны приложению
-#   - каталоги под приложение с правильным владельцем
-#   - ключи доступа второго участника пары
+---
+# Системная настройка каждого «сервера» стенда (карточка 3.1).
 #
-# Каждый шаг пишется так, чтобы повторный запуск ничего не менял.
-# Не «выполни команду mkdir», а «каталог должен существовать»: первая
-# формулировка ломается при повторе, вторая — нет.
+# Всё записано как желаемое состояние, а не как команды: повторный запуск
+# сценария ничего не меняет — в итоговой строке должно быть changed=0.
 #
-# Подсказка для первых шагов:
-#   ansible.builtin.apt      пакеты
-#   ansible.builtin.file     каталоги и права
-#   ansible.builtin.user     пользователи
-#   ansible.posix.authorized_key   ключи доступа
+# Пакеты ставятся модулем apt (он сам проверяет, стоят ли они),
+# каталог — модулем file (сам проверяет владельца и права),
+# ключ — модулем authorized_key (сам проверяет содержимое файла ключей).
 
-- name: Заглушка, чтобы сценарий запускался до того, как вы его напишете
+- name: Убедиться, что пользователь deploy существует
+  ansible.builtin.user:
+    name: deploy
+    state: present
+    shell: /bin/bash
+
+- name: Установить системные зависимости
+  ansible.builtin.apt:
+    name:
+      - python3-venv
+      - python3-pip
+      - supervisor
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Создать каталог приложения
+  ansible.builtin.file:
+    path: /opt/orders
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: '0755'
+
+- name: Проверить, что открытый ключ лежит в репозитории
+  ansible.builtin.stat:
+    path: "{{ deploy_public_key_path }}"
+  register: deploy_public_key_file
+
+- name: Положить открытые ключи участников пользователям deploy
+  ansible.posix.authorized_key:
+    user: deploy
+    key: "{{ lookup('file', deploy_public_key_path) }}"
+  when: deploy_public_key_file.stat.exists
+
+- name: Напомнить про открытый ключ
   ansible.builtin.debug:
-    msg: "Роль base пока пустая."
+    msg: >-
+      Файл {{ deploy_public_key_path }} не найден, ключ не добавлен
+      (на стенде он уже есть — попал в образ при создании).
+      Для настоящего сервера: cp ~/.ssh/id_ed25519.pub infra/ansible/files/deploy.pub
+  when: not deploy_public_key_file.stat.exists
