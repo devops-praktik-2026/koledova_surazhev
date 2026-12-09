@@ -1,0 +1,10 @@
+---
+# Значения роли app. Адрес соседа подставляется в /opt/orders/.env.
+# На учебном стенде сервиса клиентов нет, поэтому заказ создается
+# только когда он появится; проверка /health от этого не зависит.
+orders_version: "0.1.0"
+orders_wheel_path: "{{ playbook_dir }}/../../dist"
+orders_venv_path: /opt/orders/venv
+orders_app_port: 8000
+orders_service_name: orders
+orders_accounts_url: http://localhost:8001

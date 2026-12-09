@@ -1,0 +1,7 @@
+---
+# Дополнения Ansible, которых нет в ansible-core. Ставятся командой
+# (в контейнере курса они уже есть, команда нужна для запуска с ноутбука):
+#     ansible-galaxy collection install -r requirements.yml
+collections:
+  - name: ansible.posix
+  - name: community.general

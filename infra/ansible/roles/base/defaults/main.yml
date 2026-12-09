@@ -1,0 +1,4 @@
+---
+# Значения роли base. Менять их не обязательно: путь по умолчанию —
+# открытый ключ в каталоге files этой роли.
+deploy_public_key_path: "{{ playbook_dir }}/files/deploy.pub"

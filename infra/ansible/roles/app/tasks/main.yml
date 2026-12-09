@@ -1,24 +1,74 @@
+---
+# Установка приложения orders на «сервер» (карточка 3.1).
+#
+# Приложение ставится пакетом (.whl), а не копированием исходников:
+# так на сервер попадает конкретная версия с её зависимостями.
+#
+# Пакет собирается на управляющем компьютере перед запуском сценария
+# (из корня репозитория):
+#     python -m build --wheel --outdir dist services/orders
+#
+# Каждый шаг описывает желаемое состояние: второй запуск меняет
+# только то, что действительно поменялось.
 
-# Что здесь должно появиться:
-#   - окружение Python в каталоге приложения
-#   - файл настроек из шаблона: адрес базы данных, адрес соседнего сервиса
-#   - описание службы для надзирателя в /etc/supervisor/conf.d/
-#   - перезапуск службы через обработчик, а не напрямую
-#
-# Проверка: после запуска сценария приложение отвечает на служебный запрос
-#     curl http://localhost:8101/health
-#
-# Полезное на сервере:
-#     supervisorctl status          что запущено
-#     supervisorctl restart orders  перезапустить службу
-#     supervisorctl tail -f orders  смотреть вывод
-#
-# Подсказка:
-#   ansible.builtin.pip        установка пакета в окружение
-#   ansible.builtin.template   файл настроек из шаблона
-#   ansible.builtin.copy       описание службы
-#   notify + handlers          перезапуск только когда что-то изменилось
+- name: Найти собранный пакет orders в каталоге dist
+  ansible.builtin.stat:
+    path: "{{ orders_wheel_path }}/orders-{{ orders_version }}-py3-none-any.whl"
+  register: orders_wheel_file
+  delegate_to: localhost
+  become: false
 
-- name: Заглушка, чтобы сценарий запускался до того, как вы его напишете
-  ansible.builtin.debug:
-    msg: "Роль app пока пустая."
+- name: Проверить, что пакет собран
+  ansible.builtin.assert:
+    that: orders_wheel_file.stat.exists
+    fail_msg: >-
+      Пакет не найден: {{ orders_wheel_path }}/orders-{{ orders_version }}-py3-none-any.whl.
+      Соберите его из корня репозитория:
+      python -m build --wheel --outdir dist services/orders
+
+- name: Передать пакет на сервер
+  ansible.builtin.copy:
+    src: "{{ orders_wheel_path }}/orders-{{ orders_version }}-py3-none-any.whl"
+    dest: "/opt/orders/orders-{{ orders_version }}-py3-none-any.whl"
+    owner: deploy
+    group: deploy
+    mode: '0644'
+  notify: Перезапустить orders
+
+- name: Создать окружение приложения и установить пакет
+  ansible.builtin.pip:
+    name: "/opt/orders/orders-{{ orders_version }}-py3-none-any.whl"
+    virtualenv: "{{ orders_venv_path }}"
+    virtualenv_command: /usr/bin/python3 -m venv
+  become_user: deploy
+  notify: Перезапустить orders
+
+- name: Положить настройки приложения из шаблона
+  ansible.builtin.template:
+    src: env.j2
+    dest: /opt/orders/.env
+    owner: deploy
+    group: deploy
+    mode: '0600'
+  notify: Перезапустить orders
+
+- name: Положить описание службы надзирателю
+  ansible.builtin.template:
+    src: orders.conf.j2
+    dest: /etc/supervisor/conf.d/orders.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Перезапустить orders
+
+- name: Выполнить отложенные перезапуски до проверки приложения
+  ansible.builtin.meta: flush_handlers
+
+- name: Проверить, что приложение отвечает
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ orders_app_port }}/health"
+    status_code: 200
+  register: orders_health
+  until: orders_health.status == 200
+  retries: 10
+  delay: 2

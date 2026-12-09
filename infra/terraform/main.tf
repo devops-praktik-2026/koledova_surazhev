@@ -22,23 +22,31 @@ terraform {
     }
   }
 
-  # ЗАДАНИЕ: включите хранение файла состояния отдельно
-  # от вашей машины. Пока этот блок закомментирован, состояние лежит
-  # рядом с описанием, и одновременная работа двоих ломает стенд —
-  # 
+  # Карточка 3.3: состояние лежит в объектном хранилище, а не рядом с кодом.
   #
-  # backend "s3" {
-  #   bucket                      = "praktikum-state"
-  #   key                         = "stand/terraform.tfstate"
-  #   endpoints                   = { s3 = "http://localhost:9000" }
-  #   region                      = "ru-central1"
-  #   skip_credentials_validation = true
-  #   skip_region_validation      = true
-  #   skip_requesting_account_id  = true
-  #   skip_s3_checksum            = true
-  #   use_path_style              = true
-  #   use_lockfile                = true
-  # }
+  # Хранилище — MinIO с интерфейсом S3, поднимается скриптом из корня
+  # репозитория: ./tools/state/Start-MinIO.ps1 (bucket praktikum-state,
+  # консоль http://127.0.0.1:9001). Учебные доступы передаются переменными
+  # окружения AWS_ACCESS_KEY_ID и AWS_SECRET_ACCESS_KEY.
+  #
+  # use_lockfile включает блокировку: пока один участник выполняет apply,
+  # второй получает отказ, а не сломанный стенд.
+  #
+  # Первый запуск после включения:
+  #     tofu init -migrate-state
+  # (переносит прежний terraform.tfstate в хранилище, ничего не теряя)
+  backend "s3" {
+    bucket                      = "praktikum-state"
+    key                         = "stand/terraform.tfstate"
+    region                      = "us-east-1"
+    endpoints                   = { s3 = "http://127.0.0.1:9000" }
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_s3_checksum            = true
+    use_path_style              = true
+    use_lockfile                = true
+  }
 }
 
 provider "docker" {}
