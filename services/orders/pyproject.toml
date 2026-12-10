@@ -1,4 +1,4 @@
-﻿[project]
+[project]
 name = "orders"
 version = "0.2.0"
 description = "Сервис заказов — заготовка, которую дописывают студенты"
