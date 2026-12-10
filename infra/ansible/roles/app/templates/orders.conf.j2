@@ -1,8 +1,6 @@
-# Описание службы orders для надзирателя (supervisor).
-# Кладется в /etc/supervisor/conf.d/orders.conf.
 [program:orders]
 directory=/opt/orders
-command=/opt/orders/venv/bin/uvicorn orders.main:app --host 0.0.0.0 --port 8000
+command=/opt/orders/current/venv/bin/uvicorn orders.main:app --host 0.0.0.0 --port 8000
 user=deploy
 autostart=true
 autorestart=true

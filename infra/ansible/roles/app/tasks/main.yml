@@ -1,46 +1,43 @@
 ---
-# Установка приложения orders на «сервер» (карточка 3.1).
-#
-# Приложение ставится пакетом (.whl), а не копированием исходников:
-# так на сервер попадает конкретная версия с её зависимостями.
-#
-# Пакет собирается на управляющем компьютере перед запуском сценария
-# (из корня репозитория):
-#     python -m build --wheel --outdir dist services/orders
-#
-# Каждый шаг описывает желаемое состояние: второй запуск меняет
-# только то, что действительно поменялось.
-
-- name: Найти собранный пакет orders в каталоге dist
-  ansible.builtin.stat:
-    path: "{{ orders_wheel_path }}/orders-{{ orders_version }}-py3-none-any.whl"
-  register: orders_wheel_file
-  delegate_to: localhost
-  become: false
-
-- name: Проверить, что пакет собран
-  ansible.builtin.assert:
-    that: orders_wheel_file.stat.exists
-    fail_msg: >-
-      Пакет не найден: {{ orders_wheel_path }}/orders-{{ orders_version }}-py3-none-any.whl.
-      Соберите его из корня репозитория:
-      python -m build --wheel --outdir dist services/orders
-
-- name: Передать пакет на сервер
-  ansible.builtin.copy:
-    src: "{{ orders_wheel_path }}/orders-{{ orders_version }}-py3-none-any.whl"
-    dest: "/opt/orders/orders-{{ orders_version }}-py3-none-any.whl"
+- name: Создать каталоги для релизов
+  ansible.builtin.file:
+    path: "/opt/orders/releases/{{ package_version }}"
+    state: directory
     owner: deploy
     group: deploy
-    mode: '0644'
-  notify: Перезапустить orders
+    mode: "0755"
 
-- name: Создать окружение приложения и установить пакет
+- name: Проверить, установлено ли уже окружение этой версии
+  ansible.builtin.stat:
+    path: "/opt/orders/releases/{{ package_version }}/venv/bin/uvicorn"
+  register: release_venv
+
+- name: Скачать wheel из GitHub Release с проверкой SHA256
+  ansible.builtin.get_url:
+    url: "https://github.com/{{ release_repository }}/releases/download/{{ version }}/orders-{{ package_version }}-py3-none-any.whl"
+    dest: "/opt/orders/releases/{{ package_version }}/orders-{{ package_version }}-py3-none-any.whl"
+    checksum: "{{ release_checksum }}"
+    owner: deploy
+    group: deploy
+    mode: "0644"
+  when: not release_venv.stat.exists
+
+- name: Создать окружение версии и установить пакет
   ansible.builtin.pip:
-    name: "/opt/orders/orders-{{ orders_version }}-py3-none-any.whl"
-    virtualenv: "{{ orders_venv_path }}"
+    name: "/opt/orders/releases/{{ package_version }}/orders-{{ package_version }}-py3-none-any.whl"
+    virtualenv: "/opt/orders/releases/{{ package_version }}/venv"
     virtualenv_command: /usr/bin/python3 -m venv
   become_user: deploy
+  when: not release_venv.stat.exists
+
+- name: Переключить символическую ссылку current на выбранную версию
+  ansible.builtin.file:
+    src: "/opt/orders/releases/{{ package_version }}"
+    dest: /opt/orders/current
+    state: link
+    owner: deploy
+    group: deploy
+    force: true
   notify: Перезапустить orders
 
 - name: Положить настройки приложения из шаблона
@@ -49,7 +46,7 @@
     dest: /opt/orders/.env
     owner: deploy
     group: deploy
-    mode: '0600'
+    mode: "0600"
   notify: Перезапустить orders
 
 - name: Положить описание службы надзирателю
@@ -58,17 +55,22 @@
     dest: /etc/supervisor/conf.d/orders.conf
     owner: root
     group: root
-    mode: '0644'
+    mode: "0644"
   notify: Перезапустить orders
 
-- name: Выполнить отложенные перезапуски до проверки приложения
+- name: Применить обработчики сейчас
   ansible.builtin.meta: flush_handlers
 
-- name: Проверить, что приложение отвечает
+- name: Дождаться работающей версии
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ orders_app_port }}/health"
+    return_content: true
     status_code: 200
-  register: orders_health
-  until: orders_health.status == 200
+    timeout: 3
+  register: health
+  until: >-
+    health.status == 200 and
+    (health.json.status | default('')) == 'ok' and
+    (health.json.version | default('')) == package_version
   retries: 10
   delay: 2
